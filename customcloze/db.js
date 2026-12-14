@@ -6,6 +6,14 @@ db.version(1).stores({
   words:   "++id, word, gramCat",
   history: "++id, wordId, sentenceHash"
 });
+db.version(2).stores({
+  words:   "++id, word, gramCat, language",
+  history: "++id, wordId, sentenceHash"
+}).upgrade(tx => {
+  tx.words.toCollection().modify(word => {
+    word.language = word.language || "English";
+  });
+});
 
 /**
  * Compute the stable hash used to identify a sentence in the history table.
@@ -18,31 +26,45 @@ function computeHash(wordId, sentenceText) {
 }
 
 /**
- * Return all words. If gramCat is provided, filter to that category only.
+ * Return words filtered by category and/or language.
  * @param {string|null} gramCat
+ * @param {string|null} language
  * @returns {Promise<Array>}
  */
-export async function getWords(gramCat = null) {
-  if (gramCat) return db.words.where("gramCat").equals(gramCat).toArray();
-  return db.words.toArray();
+export async function getWords(gramCat = null, language = null) {
+  let words = await db.words.toArray();
+  if (gramCat) words = words.filter(w => w.gramCat === gramCat);
+  if (language) words = words.filter(w => w.language === language);
+  return words;
 }
 
 /**
  * Return sorted list of all distinct gramCat values currently in the DB.
+ * @param {string|null} language
  * @returns {Promise<string[]>}
  */
-export async function getCategories() {
+export async function getCategories(language = null) {
   const words = await db.words.toArray();
-  return [...new Set(words.map(w => w.gramCat))].sort();
+  const filtered = language ? words.filter(w => w.language === language) : words;
+  return [...new Set(filtered.map(w => w.gramCat))].sort();
+}
+
+/**
+ * Return sorted list of all distinct language values currently in the DB.
+ * @returns {Promise<string[]>}
+ */
+export async function getLanguages() {
+  const words = await db.words.toArray();
+  return [...new Set(words.map(w => w.language).filter(Boolean))].sort();
 }
 
 /**
  * Add a new word. sentences must be an array of strings.
- * @param {{word: string, gramCat: string, sentences: string[]}} param0
+ * @param {{word: string, gramCat: string, language: string, sentences: string[]}} param0
  * @returns {Promise<number>} new word id
  */
-export async function saveWord({ word, gramCat, sentences }) {
-  return db.words.add({ word, gramCat, sentences });
+export async function saveWord({ word, gramCat, language, sentences }) {
+  return db.words.add({ word, gramCat, language, sentences });
 }
 
 /**

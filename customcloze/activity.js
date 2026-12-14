@@ -18,7 +18,10 @@ export async function initActivity() {
   document.getElementById("back-btn-active").addEventListener("click", resetToIdle);
   document.getElementById("check-btn").addEventListener("click", checkAnswers);
   document.getElementById("back-btn-graded").addEventListener("click", resetToIdle);
-  document.getElementById("next-btn").addEventListener("click", () => startSession(currentSession?.gramCat));
+  document.getElementById("next-btn").addEventListener("click", () =>
+    startSession(currentSession?.gramCat, currentSession?.language)
+  );
+  document.getElementById("lang-select").addEventListener("change", renderIdle);
 
   // "Go to manage" link inside no-words-msg
   document.getElementById("go-manage-link").addEventListener("click", (e) => {
@@ -49,17 +52,36 @@ export async function initActivity() {
 // ---------------------------------------------------------------------------
 
 async function renderIdle() {
-  const categories = await db.getCategories();
+  const languages = await db.getLanguages();
+  const langSelect = document.getElementById("lang-select");
   const catSelect = document.getElementById("cat-select");
   const startBtn  = document.getElementById("start-btn");
   const noWordsMsg = document.getElementById("no-words-msg");
+  const selectedLanguage = langSelect.value;
 
+  langSelect.innerHTML = "";
+  const allOption = document.createElement("option");
+  allOption.value = "";
+  allOption.textContent = "All Languages";
+  langSelect.appendChild(allOption);
+  for (const language of languages) {
+    const opt = document.createElement("option");
+    opt.value = language;
+    opt.textContent = language;
+    langSelect.appendChild(opt);
+  }
+  if (languages.includes(selectedLanguage)) langSelect.value = selectedLanguage;
+
+  const language = langSelect.value || null;
+  const categories = await db.getCategories(language);
   catSelect.innerHTML = "";
-  if (categories.length === 0) {
+  if (languages.length === 0) {
+    langSelect.style.display = "none";
     catSelect.style.display = "none";
     startBtn.style.display  = "none";
     noWordsMsg.style.display = "block";
   } else {
+    langSelect.style.display = "";
     catSelect.style.display  = "";
     startBtn.style.display   = "";
     noWordsMsg.style.display = "none";
@@ -78,13 +100,17 @@ async function renderIdle() {
 // Start session
 // ---------------------------------------------------------------------------
 
-async function startSession(gramCat) {
+async function startSession(gramCat, language) {
   if (!gramCat) {
     gramCat = document.getElementById("cat-select").value;
   }
   if (!gramCat) return;
 
-  const result = await selectSentences(gramCat);
+  if (language === undefined) {
+    language = document.getElementById("lang-select").value || null;
+  }
+
+  const result = await selectSentences(gramCat, language);
 
   if (!result) {
     document.getElementById("no-words-msg").style.display = "block";
@@ -96,7 +122,7 @@ async function startSession(gramCat) {
   // Build blanks array — one entry per blank across all sentences, in display order
   const blanks = sessionWords.map((sw, sentenceIndex) => ({ sentenceIndex, chipId: null }));
 
-  currentSession = { gramCat, sessionWords, wordBank, blanks };
+  currentSession = { gramCat, language, sessionWords, wordBank, blanks };
   renderActivePhase();
   saveSession();
 }
